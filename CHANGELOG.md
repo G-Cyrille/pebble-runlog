@@ -6,6 +6,10 @@ reloading the phone bundle.
 
 ## Unreleased
 
+- Upload a finished run with one press: UP on the debrief's Route page. The
+  icon disappears once the run is sent and returns after a failure.
+  **Watch binary.**
+
 - Block Start while the phone cannot record GPS. A full-screen warning
   appears when the phone is disconnected or its companion has not answered;
   BACK cancels, holding SELECT starts without GPS. The warning closes once

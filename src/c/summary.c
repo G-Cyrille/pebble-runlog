@@ -515,13 +515,20 @@ static bool prv_start_rename(void) {
 /* ---- paging + the SELECT "\u22ee" actions menu ----
  * The run is already saved on the phone; this menu is for optional extras.
  * Page mode: UP/DOWN move one complete screen, SELECT opens the actions menu.
+ * On Route there is no previous page, so UP sends the run in a single press.
  * Menu: UP = upload to server (confirmed), SELECT = rename by voice,
  *       DOWN = discard (confirmed); BACK closes the menu.
  * Confirm modes: SELECT commits (upload / discard), UP or BACK cancels. */
+static bool prv_can_quick_upload(void) {
+  // Only before the first attempt or after a failure: never send a duplicate.
+  return s_page == PAGE_ROUTE && (s_upload_state == -1 || s_upload_state == 2);
+}
+
 static void prv_apply_mode(void) {
   if (s_bar) {
     if (s_menu == 0)      hintbar_set_icons(s_bar,
-                                           s_page > PAGE_ROUTE ? HB_UP : HB_NONE,
+                                           s_page > PAGE_ROUTE ? HB_UP :
+                                           prv_can_quick_upload() ? HB_UPLOAD : HB_NONE,
                                            HB_MENU, HB_NONE,
                                            s_page < PAGE_TRENDS ? HB_DOWN : HB_NONE);
     else if (s_menu == 1) hintbar_set_icons(s_bar, HB_UPLOAD, HB_MIC, HB_NONE, HB_TRASH);
@@ -557,9 +564,17 @@ static void prv_change_page(int delta) {
   prv_apply_mode();
 }
 
+static void prv_request_upload(void) {
+  if (comms_send_cmd(CMD_UPLOAD)) { s_menu = 5; prv_apply_mode(); }
+  else prv_show_comms_error();
+}
+
 static void prv_up_click(ClickRecognizerRef rec, void *ctx) {
   (void)rec; (void)ctx;
-  if (s_menu == 0)      prv_change_page(-1);
+  if (s_menu == 0) {
+    if (prv_can_quick_upload()) prv_request_upload();
+    else prv_change_page(-1);
+  }
   else if (s_menu == 1) { s_menu = 3; prv_apply_mode(); }       // Upload -> confirm
   else if (s_menu <= 3) { s_menu = 1; prv_apply_mode(); }       // confirm -> cancel (keep)
 }
@@ -579,8 +594,7 @@ static void prv_select_click(ClickRecognizerRef rec, void *ctx) {
     if (comms_send_cmd(CMD_DISCARD)) { s_menu = 4; prv_apply_mode(); }
     else prv_show_comms_error();
   } else if (s_menu == 3) {                                     // confirm upload (to server)
-    if (comms_send_cmd(CMD_UPLOAD)) { s_menu = 5; prv_apply_mode(); }
-    else prv_show_comms_error();
+    prv_request_upload();
   }
 }
 
@@ -603,6 +617,7 @@ void summary_set_upload(int state, int err) {
   s_upload_err = err;
   prv_show_upload();
   if (!prv_visible() || !s_banner || s_menu != 0) return;
+  prv_apply_mode();   // the UP shortcut follows the upload state
   prv_set_banner(s_upload_buf,
       (state == 1) ? PBL_IF_COLOR_ELSE(GColorIslamicGreen, GColorBlack) :
       (state == 2 || state == 3) ? PBL_IF_COLOR_ELSE(GColorRed, GColorBlack) :
